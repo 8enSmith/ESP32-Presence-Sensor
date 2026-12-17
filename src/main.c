@@ -87,7 +87,7 @@ void app_main(void) {
                     occupied = now;
                     gpio_set_level(PRESENCE_LED_PIN, now ? 1 : 0);
                     ESP_LOGI(TAG, "presence: %s (moving=%u %ucm energy=%u, still=%u %ucm energy=%u, detect=%ucm)",
-                             now ? "occupied" : "empty", report.moving, report.moving_distance_cm,
+                             now ? "In room" : "Not in room", report.moving, report.moving_distance_cm,
                              report.moving_energy, report.still, report.still_distance_cm, report.still_energy,
                              report.detection_distance_cm);
                 }
@@ -102,7 +102,7 @@ void app_main(void) {
         }
         if (xTaskGetTickCount() - last_heartbeat >= pdMS_TO_TICKS(PRESENCE_HEARTBEAT_MS)) {
             last_heartbeat = xTaskGetTickCount();
-            ESP_LOGI(TAG, "heartbeat: %s (rx=%u bytes, %u frames)", occupied ? "occupied" : "empty", rx_bytes, frames);
+            ESP_LOGI(TAG, "heartbeat: %s (rx=%u bytes, %u frames)", occupied ? "In room" : "Not in room", rx_bytes, frames);
         }
     }
 }
