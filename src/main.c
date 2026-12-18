@@ -1,5 +1,8 @@
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -8,6 +11,7 @@
 #include "freertos/task.h"
 
 #include "ld2410.h"
+#include "ssd1306.h"
 
 #define PRESENCE_UART_PORT UART_NUM_1
 #define PRESENCE_UART_TX_PIN 5
@@ -15,6 +19,8 @@
 #define PRESENCE_UART_BAUD 256000
 #define PRESENCE_LED_PIN 2
 #define PRESENCE_HEARTBEAT_MS 5000
+#define PRESENCE_OLED_SDA_PIN 8
+#define PRESENCE_OLED_SCL_PIN 9
 
 static const char *TAG = "presence";
 
@@ -22,6 +28,34 @@ static void send_command(uint16_t command, const uint8_t *value, size_t value_le
     uint8_t frame[24];
     const size_t length = ld2410_encode_command(frame, command, value, value_len);
     uart_write_bytes(PRESENCE_UART_PORT, frame, length);
+}
+
+static void draw_status(bool seen, bool occupied, const ld2410_report_t *report, const char *version,
+                        uint32_t rx_bytes, uint32_t frames) {
+    char line[24];
+    ssd1306_clear();
+    if (version[0] != '\0') {
+        snprintf(line, sizeof(line), "LD2410C %s", version);
+    } else {
+        snprintf(line, sizeof(line), "LD2410C");
+    }
+    ssd1306_text(0, 0, line);
+
+    const char *state = !seen ? "NO DATA" : occupied ? "OCCUPIED" : "EMPTY";
+    ssd1306_fill(0, 8, SSD1306_WIDTH - 1, 15, true);
+    ssd1306_text_inverted((SSD1306_WIDTH - (int) strlen(state) * 6 + 1) / 2, 8, state);
+
+    snprintf(line, sizeof(line), "MOV %3ucm E%02u", report->moving_distance_cm, report->moving_energy);
+    ssd1306_text(0, 16, line);
+    snprintf(line, sizeof(line), "STL %3ucm E%02u", report->still_distance_cm, report->still_energy);
+    ssd1306_text(0, 24, line);
+    snprintf(line, sizeof(line), "DET %3ucm", report->detection_distance_cm);
+    ssd1306_text(0, 32, line);
+    snprintf(line, sizeof(line), "RX %" PRIu32, rx_bytes);
+    ssd1306_text(0, 40, line);
+    snprintf(line, sizeof(line), "FR %" PRIu32, frames);
+    ssd1306_text(0, 48, line);
+    ssd1306_flush();
 }
 
 void app_main(void) {
@@ -69,6 +103,16 @@ void app_main(void) {
     uint32_t frames = 0;
     TickType_t last_heartbeat = xTaskGetTickCount();
     uint8_t rx[128];
+    ld2410_report_t latest = {0};
+    char radar_version[24] = "";
+
+    const esp_err_t oled_err = ssd1306_init(PRESENCE_OLED_SDA_PIN, PRESENCE_OLED_SCL_PIN);
+    const bool oled = oled_err == ESP_OK;
+    if (!oled) {
+        ESP_LOGW(TAG, "oled init failed: %s, running without display", esp_err_to_name(oled_err));
+    } else {
+        draw_status(false, false, &latest, "", 0, 0);
+    }
 
     for (;;) {
         const int count = uart_read_bytes(PRESENCE_UART_PORT, rx, sizeof(rx), pdMS_TO_TICKS(50));
@@ -81,6 +125,7 @@ void app_main(void) {
             }
             frames++;
             if (report.valid) {
+                latest = report;
                 const bool now = report.moving || report.still;
                 if (!seen || now != occupied) {
                     seen = true;
@@ -90,11 +135,18 @@ void app_main(void) {
                              now ? "In room" : "Not in room", report.moving, report.moving_distance_cm,
                              report.moving_energy, report.still, report.still_distance_cm, report.still_energy,
                              report.detection_distance_cm);
+                    if (oled) {
+                        draw_status(seen, occupied, &latest, radar_version, rx_bytes, frames);
+                    }
                 }
             } else if (ack.valid) {
                 char version[20];
                 if (ld2410_version_from_ack(&ack, version, sizeof(version))) {
                     ESP_LOGI(TAG, "radar firmware %s", version);
+                    snprintf(radar_version, sizeof(radar_version), "%s", version);
+                    if (oled) {
+                        draw_status(seen, occupied, &latest, radar_version, rx_bytes, frames);
+                    }
                 } else {
                     ESP_LOGI(TAG, "ack command=0x%02X ok=%d", ack.command, ack.ok);
                 }
@@ -103,6 +155,9 @@ void app_main(void) {
         if (xTaskGetTickCount() - last_heartbeat >= pdMS_TO_TICKS(PRESENCE_HEARTBEAT_MS)) {
             last_heartbeat = xTaskGetTickCount();
             ESP_LOGI(TAG, "heartbeat: %s (rx=%u bytes, %u frames)", occupied ? "In room" : "Not in room", rx_bytes, frames);
+            if (oled) {
+                draw_status(seen, occupied, &latest, radar_version, rx_bytes, frames);
+            }
         }
     }
 }
