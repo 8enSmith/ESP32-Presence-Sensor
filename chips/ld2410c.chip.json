@@ -1,0 +1,13 @@
+{
+  "name": "LD2410C presence sensor",
+  "author": "Ben Smith",
+  "pins": ["", "", "", "", "", "VCC", "GND", "OUT", "RX", "TX"],
+  "controls": [
+    { "id": "moving", "label": "Moving target (0 = none, 1 = present)", "type": "range", "min": 0, "max": 1, "step": 1 },
+    { "id": "movingDistance", "label": "Moving distance (cm)", "type": "range", "min": 0, "max": 600, "step": 5 },
+    { "id": "movingEnergy", "label": "Moving energy", "type": "range", "min": 0, "max": 100, "step": 1 },
+    { "id": "still", "label": "Still target (0 = none, 1 = present)", "type": "range", "min": 0, "max": 1, "step": 1 },
+    { "id": "stillDistance", "label": "Still distance (cm)", "type": "range", "min": 0, "max": 600, "step": 5 },
+    { "id": "stillEnergy", "label": "Still energy", "type": "range", "min": 0, "max": 100, "step": 1 }
+  ]
+}

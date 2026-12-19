@@ -9,7 +9,8 @@ Firmware that reads a Hi-Link **LD2410C** 24GHz mmWave human-presence radar on a
 UART1, logs occupancy state changes, drives an LED, prints a 5-second
 heartbeat with link-health counters, and shows status on a 0.96" SSD1306 OLED.
 Verified working end to end (radar firmware v2.44, ~50 report frames/s, OLED
-found at 0x3C).
+found at 0x3C). The repo also has a Wokwi simulation of the circuit, with a
+custom chip that emulates the radar (see "Wokwi simulation" below).
 
 ## Hardware
 
@@ -86,6 +87,18 @@ found at 0x3C).
   EOF
   ```
 
+- Wokwi: VS Code extension `wokwi.wokwi-vscode` 5.0.0 runs the simulation
+  (F1 → "Wokwi: Start Simulator"; build with `pio run` first). `wokwi-cli`
+  0.29.1 is at `~/bin/wokwi-cli` and is used to compile the custom chip:
+
+  ```sh
+  wokwi-cli chip compile chips/ld2410c.chip.c -o chips/ld2410c.chip.wasm
+  ```
+
+  On first use the CLI installed WASI-SDK under `~/.wokwi/`. `wokwi-cli`
+  simulation runs on Wokwi's servers (it uploads the firmware and needs a
+  `WOKWI_CLI_TOKEN`), unlike chip compilation, which is local.
+
 ## Code layout
 
 - `src/main.c` — app: UART1 init (pins/baud are `#define`s at top), boot
@@ -94,8 +107,9 @@ found at 0x3C).
   counters (distinguish "no signal" from "bad protocol": `rx=0` = silent line,
   `rx>0, frames=0` = baud/framing problem, `frames>0` = working), and OLED
   status screen redrawn on state change, version arrival, and each heartbeat.
-- `src/ld2410.c` / `src/ld2410.h` — self-contained protocol parser/encoder,
-  no ESP-IDF dependencies, testable standalone.
+- `src/ld2410.c` / `src/ld2410.h` — self-contained protocol parser/encoder.
+  Its only ESP-IDF dependency is `esp_log.h` (`ESP_LOGW`); stub that header to
+  build it on the host for testing.
 - `src/ssd1306.c` / `src/ssd1306.h` — SSD1306 wrapper: I2C master bus +
   `esp_lcd` panel driver, 128x64 framebuffer, 5x7 text drawing (normal and
   inverted), 180° rotation via `esp_lcd_panel_mirror`. All drawing functions
@@ -108,6 +122,14 @@ found at 0x3C).
 - `sdkconfig.freenove_esp32_s3_wroom` — only console UART config; leave the
   radar UART alone (it is set up in code).
 - `README.md` — wiring table and user-facing usage.
+- `diagram.json` — Wokwi circuit. `wokwi.toml` — points Wokwi at
+  `.pio/build/freenove_esp32_s3_wroom/firmware.bin`/`.elf` and registers the
+  `ld2410c` chip.
+- `chips/ld2410c.chip.c` — Wokwi custom chip emulating the LD2410C (see below).
+  `chips/ld2410c.chip.json` defines its display name ("LD2410C presence
+  sensor"), pins and controls. `chips/ld2410c.chip.wasm` is the compiled chip
+  and must be rebuilt after editing the C file. `chips/wokwi-api.h` is Wokwi's
+  chip API header, vendored so the C file compiles and indexes in the IDE.
 
 ## LD2410 protocol (V1.02)
 
@@ -117,10 +139,48 @@ found at 0x3C).
   | 0x55 0x00 | F8 F7 F6 F5`. Payload: moving-present flag, moving distance
   (u16 cm) + energy (u8), still-present flag, still distance (u16) + energy
   (u8), detection distance (u16), gate array (engineering mode only).
-- ACK: same frame with `type = 0xB0`-style status; status byte `0x01` = OK.
-  Version ACK (0x00A0) carries firmware version at payload+4.
+- ACK (radar → ESP): command framing, body `cmd | 0x0100 (2 LE) | status (2
+  LE, 0 = success) | data`. `decode_ack` treats `body[1] == 0x01` (the high
+  byte of the ACK command word) as OK and does not read the status word.
+  Enable-config ACK data is protocol `01 00` + buffer size `40 00`. Version
+  ACK (0x01A0) data is type `00 01`, minor, major, build (u32 LE);
+  `ld2410_version_from_ack` prints it as `major.MINOR` + build hex (e.g.
+  `2.44…`).
 - Radar streams ~50 target frames/s in normal mode and holds "no-one
   duration" (default 5s) before reporting empty.
+
+## Wokwi simulation
+
+- `diagram.json` uses `board-esp32-s3-devkitc-1` as a stand-in (Wokwi has no
+  Freenove board; same WROOM-1 module, different header layout). Its pin
+  names are `"5"`, `"6"`, `"8"`, `"9"`, `"5V"`, `"3V3.1"`, `"GND.1"`… The
+  DevKitC-1 has no GPIO2 LED, so an external `wokwi-led` (label "Onboard
+  LED") + 220Ω resistor stands in for the Freenove onboard LED; keep them.
+- The OLED part (`board-ssd1306`) is unrotated: ESP-IDF's SSD1306 init sends
+  `A0`/`C0`, and the firmware's `esp_lcd_panel_mirror(true, true)` switches to
+  `A1`/`C8`, which is the standard upright orientation in Wokwi.
+- The chip (`chip-ld2410c`) ACKs 0x00FF/0x00A0/0x00FE (other commands in
+  config mode get status 1; commands outside config mode other than 0x00FF
+  are ignored). It reports version 2.44 build `0x24073110` (made up), sends a
+  13-byte report every 20 ms (paused between enable-config and end-config),
+  and drives `OUT` high while a target is present. It has no no-one-duration
+  hold. All TX goes through one queue gated on `write_done`, because
+  `uart_write` drops data while a previous write is in flight.
+- Controls are `range` (presence toggles are 0–1 sliders), not `boolean`:
+  Wokwi does not document how a boolean control reaches `attr_read`. Each
+  control `id` must match the `attr_init_float` name.
+- Testing the chip: build `chips/ld2410c.chip.c` natively with mocks of the
+  Wokwi calls it uses, link the real `src/ld2410.c` (stub `esp_log.h`), and
+  feed the chip's UART output through `ld2410_feed`. The compiled `.wasm` can
+  also be driven from Node with mock `env` imports (`chipInit`, callbacks via
+  `__indirect_function_table`).
+- The diagram editor only draws the chip if both `ld2410c.chip.wasm` and
+  `ld2410c.chip.json` exist. Wokwi adds "Breakout" after the chip's display
+  name.
+- For PlatformIO + `espidf`, point `wokwi.toml` at `firmware.bin` (app-only;
+  Wokwi supplies bootloader and partition table). Don't use the generated
+  `flasher_args.json`: it names `idf.py` output files that PlatformIO doesn't
+  write.
 
 ## Gotchas
 
@@ -133,7 +193,7 @@ found at 0x3C).
   check wiring before touching firmware.
 - An internal pull-up on the RX pin reads HIGH at idle; use that probe to
   distinguish floating vs. driven lines during bring-up.
-- Git repo initialised with a single root commit (`feat: LD2410C presence
-  radar firmware for Freenove ESP32-S3-WROOM`); no remote configured.
+- Git: single branch `main`, no remote configured. Commit messages follow
+  Conventional Commits (`feat:`, `fix:`, `refactor:`, …).
 - Code style: C, no explanatory comments unless requested; keep `#define`s at
   the top of `main.c` as the single place for pins/baud.

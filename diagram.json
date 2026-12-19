@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "author": "Ben Smith",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "chip-ld2410c", "id": "radar", "top": 50, "left": -180, "attrs": {} },
+    { "type": "board-ssd1306", "id": "oled1", "top": 280, "left": -290, "attrs": { "i2cAddress": "0x3c" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 61.73, "left": 105, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led1", "top": -10, "left": 150, "attrs": { "color": "red", "label": "Onboard LED" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "radar:TX", "esp:6", "green", [ "h9.6", "*", "h-28.8" ] ],
+    [ "radar:RX", "esp:5", "blue", [ "h19.2", "*", "h-19.2" ] ],
+    [ "radar:VCC", "esp:5V", "red", [ "h19.2", "*", "h-38.4" ] ],
+    [ "radar:GND", "esp:GND.1", "black", [ "h9.6", "*", "h-48" ] ],
+    [ "oled1:SDA", "esp:8", "orange", [ "v-151.88" ] ],
+    [ "oled1:SCL", "esp:9", "purple", [ "v-123.08" ] ],
+    [ "oled1:VCC", "esp:3V3.1", "red", [ "v-257.48" ] ],
+    [ "oled1:GND", "esp:GND.1", "black", [ "v-9.6", "h-48", "v98.14", "h247.33", "v-144.42" ] ],
+    [ "esp:2", "r1:1", "green", [] ],
+    [ "r1:2", "led1:A", "green", [ "h11.2" ] ],
+    [ "led1:C", "esp:GND.2", "black", [ "v9.6", "h-54.4", "v-12.62" ] ]
+  ]
+}

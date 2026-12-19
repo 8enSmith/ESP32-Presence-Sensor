@@ -46,6 +46,54 @@ pio device monitor
 `platformio.ini` pins the upload/monitor port to the board's CH343 USB serial
 port; adjust `upload_port`/`monitor_port` if your port differs.
 
+## Simulate with Wokwi
+
+The repo includes a [Wokwi](https://wokwi.com) circuit, so you can run the
+firmware without hardware using the Wokwi for VS Code extension:
+
+1. Build the firmware with `pio run`.
+2. Open `diagram.json` to see the circuit, or press F1 and run
+   **Wokwi: Start Simulator**.
+
+`wokwi.toml` loads `firmware.bin` and `firmware.elf` from
+`.pio/build/freenove_esp32_s3_wroom/`, and Wokwi reloads them after each
+rebuild.
+
+The diagram differs from the real build in two places:
+
+- Wokwi has no Freenove board, so the diagram uses an ESP32-S3-DevKitC-1. It
+  has the same ESP32-S3-WROOM-1 module, but its header layout is different.
+- The DevKitC-1 has no LED on `GPIO 2`, so an external LED and 220Ω resistor
+  labelled "Onboard LED" stand in for the Freenove's onboard LED.
+
+### Simulated radar
+
+Wokwi has no LD2410C part, so `chips/` holds a custom part, "LD2410C presence
+sensor", that acts like the radar. It answers the firmware's boot handshake,
+reports radar firmware 2.44, and sends a presence report every 20 ms. Its `OUT`
+pin goes high while a target is present.
+
+While the simulation runs, click the sensor to show its controls:
+
+| Control              | Values                 |
+| -------------------- | ---------------------- |
+| Moving target        | 0 = none, 1 = present  |
+| Moving distance (cm) | 0–600                  |
+| Moving energy        | 0–100                  |
+| Still target         | 0 = none, 1 = present  |
+| Still distance (cm)  | 0–600                  |
+| Still energy         | 0–100                  |
+
+Unlike the real radar, presence clears as soon as both targets are set to 0.
+There is no 5-second "no-one duration" hold.
+
+After editing `chips/ld2410c.chip.c`, rebuild the part with the
+[Wokwi CLI](https://github.com/wokwi/wokwi-cli):
+
+```sh
+wokwi-cli chip compile chips/ld2410c.chip.c -o chips/ld2410c.chip.wasm
+```
+
 ## Output
 
 On boot the firmware reads the radar's firmware version and then reports:

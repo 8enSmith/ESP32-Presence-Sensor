@@ -1,0 +1,8 @@
+[wokwi]
+version = 1
+firmware = '.pio/build/freenove_esp32_s3_wroom/firmware.bin'
+elf = '.pio/build/freenove_esp32_s3_wroom/firmware.elf'
+
+[[chip]]
+name = 'ld2410c'
+binary = 'chips/ld2410c.chip.wasm'
