@@ -193,7 +193,8 @@ custom chip that emulates the radar (see "Wokwi simulation" below).
   check wiring before touching firmware.
 - An internal pull-up on the RX pin reads HIGH at idle; use that probe to
   distinguish floating vs. driven lines during bring-up.
-- Git: single branch `main`, no remote configured. Commit messages follow
+- Git: single branch `main`, remote `origin` is the public repo
+  https://github.com/8enSmith/presence-sensor. Commit messages follow
   Conventional Commits (`feat:`, `fix:`, `refactor:`, …).
 - Code style: C, no explanatory comments unless requested; keep `#define`s at
   the top of `main.c` as the single place for pins/baud.
