@@ -1,5 +1,7 @@
 # presence-sensor
 
+![esp32, sensor and display schematic](image.png)
+
 Reads the Hi-Link **LD2410C** 24GHz mmWave human presence radar on a **Freenove
 ESP32-S3-WROOM** board using PlatformIO + ESP-IDF.
 
@@ -132,7 +134,10 @@ radar's factory default baud rate is 256000.
 
 ## Licence
 
-This project is released under the [MIT License](LICENSE), except for
-`chips/wokwi-api.h`. That file is Wokwi's custom chip API header, included here
-so the simulated radar compiles; it belongs to Wokwi and is not covered by this
-project's licence.
+This project is released under the [MIT License](LICENSE).
+
+`chips/wokwi-api.h` is Wokwi's custom chip API header, included here so the
+simulated radar compiles. It is an unmodified copy of the file in
+[wokwi-cli](https://github.com/wokwi/wokwi-cli), copyright (c) 2023 Uri Shaked,
+and is also under the
+[MIT License](https://github.com/wokwi/wokwi-cli/blob/main/LICENSE).
