@@ -1,4 +1,4 @@
-# presence-sensor
+# ESP32 Presence Sensor
 
 ![esp32, sensor and display schematic](image.png)
 
