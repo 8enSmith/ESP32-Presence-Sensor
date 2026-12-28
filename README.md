@@ -129,3 +129,10 @@ All wiring constants are `#define`s at the top of `src/main.c`
 (`PRESENCE_UART_TX_PIN`, `PRESENCE_UART_RX_PIN`, `PRESENCE_UART_BAUD`,
 `PRESENCE_LED_PIN`, `PRESENCE_OLED_SDA_PIN`, `PRESENCE_OLED_SCL_PIN`). The
 radar's factory default baud rate is 256000.
+
+## Licence
+
+This project is released under the [MIT License](LICENSE), except for
+`chips/wokwi-api.h`. That file is Wokwi's custom chip API header, included here
+so the simulated radar compiles; it belongs to Wokwi and is not covered by this
+project's licence.
